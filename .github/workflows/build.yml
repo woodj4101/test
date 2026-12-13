@@ -1,1 +1,43 @@
+name: Build PoomSmart tweaks
+on:
+  workflow_dispatch:
 
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      THEOS: ${{ github.workspace }}/theos
+      TWEAKS: YTVideoOverlay YouPiP YouQuality YTClassicVideoQuality
+    steps:
+      - name: Install tools
+        run: brew install ldid make dpkg
+
+      - name: Setup Theos + headers
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          git clone --depth 1 https://github.com/PoomSmart/PSHeader.git "$THEOS/include/PSHeader"
+          git clone --depth 1 https://github.com/PoomSmart/YouTubeHeader.git "$THEOS/include/YouTubeHeader"
+
+      - name: Clone tweaks (same parent dir)
+        run: |
+          mkdir -p src && cd src
+          for r in $TWEAKS; do
+            git clone --depth 1 https://github.com/PoomSmart/$r.git
+          done
+
+      - name: Build
+        run: |
+          export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
+          mkdir -p out
+          for r in $TWEAKS; do
+            echo "== $r =="
+            (cd src/$r && make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless)
+            cp src/$r/packages/*.deb out/
+            find src/$r/.theos/_ -name '*.dylib' -exec cp {} out/ \;
+          done
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tweaks
+          path: out/
